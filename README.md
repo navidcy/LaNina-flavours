@@ -7,7 +7,11 @@ Study of the different flavours of La Nina and the physical conditions that prec
 
 ### Contents
 
+- `Figure_1`: negative sea-surface temperature anomalies over the Pacific for 2020/21, 2021/22, and 2022/23.
+
 - `Figure_2`: composites of SST anomalies during CP and EP La Niña events between 1900 and 2023 in the equatorial Pacific
+
+- `Figure_3`: CP and EP La Niña composites of sea-surface temperature anomalies from HadISST (1900-2023)
 
 - `Figure_4`: investigations from ACCESS-OM2-01 ocean--sea ice model forced with JRA55-do atmospheric reanalysis from 1958-2023
 
