@@ -1,9 +1,13 @@
 # LaNina-flavours
 
-Study of the different flavours of La Nina and the physical conditions that precede them.
+Study of the different flavours of La Nina and their impacts.
 
 ### Team
 [Mandy Freund](https://github.com/ClimateFreund), [Hanna Heidemann](https://github.com/h-hdm), [Aditya Sengupta](https://github.com/adisen99), [Ruby Lieber](https://github.com/pancakes175), [Navid Constantinou](https://github.com/navidcy)
+
+The analyses and notebooks reproduce the figures included in the manuscript:
+
+> Characteristics and impacts of La Niña diversity on Pacific teleconnections
 
 ### Contents
 
