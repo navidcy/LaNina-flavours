@@ -2,12 +2,14 @@
 
 Study of the different flavours of La Nina and their impacts.
 
-### Team
-[Mandy Freund](https://github.com/ClimateFreund), [Hanna Heidemann](https://github.com/h-hdm), [Aditya Sengupta](https://github.com/adisen99), [Ruby Lieber](https://github.com/pancakes175), [Navid Constantinou](https://github.com/navidcy)
-
 The analyses and notebooks reproduce the figures included in the manuscript:
 
 > Characteristics and impacts of La Niña diversity on Pacific teleconnections
+
+that was submitted to _Nature Communications_ for peer review in July 2026.
+
+### Team
+[Mandy Freund](https://github.com/ClimateFreund), [Hanna Heidemann](https://github.com/h-hdm), [Aditya Sengupta](https://github.com/adisen99), [Ruby Lieber](https://github.com/pancakes175), [Navid Constantinou](https://github.com/navidcy)
 
 ### Contents
 
