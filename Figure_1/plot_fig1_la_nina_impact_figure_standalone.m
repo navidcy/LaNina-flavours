@@ -50,6 +50,12 @@ CONFIG.map_lon_limit = [60 -35];               % Indo-Pacific view, crossing the
 
 if ~exist(CONFIG.output_dir, 'dir'); mkdir(CONFIG.output_dir); end
 
+n_events = numel(CONFIG.event_years);   % one row of panels per La Nina season
+
+% Seasons available for both fields: a DJF season labelled `year` needs
+% Jan/Feb of year+1, so the last one starts in record_end_year-1.
+years = CONFIG.record_start_year:(CONFIG.record_end_year-1);
+
 %% ============================ LOAD DATA =================================
 [precip, plat, plon, ptime] = load_netcdf_field(CONFIG.precip_nc);
 [sst,    slat, slon, stime] = load_netcdf_field(CONFIG.sst_nc);
@@ -58,14 +64,13 @@ if ~exist(CONFIG.output_dir, 'dir'); mkdir(CONFIG.output_dir); end
 % Historical DJF seasonal-mean precipitation for every year in the record
 % (needed both as the current-season field and as the reference
 % distribution for the decile calculation).
-years_precip = CONFIG.record_start_year:(CONFIG.record_end_year-1);
-DJF_precip = compute_djf_seasonal_series(precip, ptime, years_precip);  % [nyear x nlat x nlon]
+DJF_precip = compute_djf_seasonal_series(precip, ptime, years);  % [nyear x nlat x nlon]
 
-Ax_gridded_precip = cell(1,3);
-decile_category   = cell(1,3);   % keep for pattern-correlation step
+Ax_gridded_precip = cell(1, n_events);
+decile_category   = cell(1, n_events);   % keep for pattern-correlation step
 
-for i = 1:numel(CONFIG.event_years)
-    yr_idx = find(years_precip == CONFIG.event_years(i));
+for i = 1:n_events
+    yr_idx = find(years == CONFIG.event_years(i));
     current_field = squeeze(DJF_precip(yr_idx, :, :));
     decile_category{i} = bom_rainfall_decile_category(current_field, DJF_precip);
 
@@ -75,27 +80,31 @@ end
 
 % Pattern correlations (whole domain, then east/west split) — diagnostic
 % sanity checks, not required for the figure itself.
-report_region_correlations(decile_category, plat, plon, CONFIG.map_lon_limit, CONFIG.map_lat_limit, 'full domain');
-report_region_correlations(decile_category, plat, plon, [180, CONFIG.map_lon_limit(2)], CONFIG.map_lat_limit, 'eastern half');
-report_region_correlations(decile_category, plat, plon, [CONFIG.map_lon_limit(1), 180], CONFIG.map_lat_limit, 'western half');
+lon_west = CONFIG.map_lon_limit(1);
+lon_east = CONFIG.map_lon_limit(2);
+report_region_correlations(decile_category, plat, plon, [lon_west, lon_east], CONFIG.map_lat_limit, 'full domain', CONFIG.season_labels);
+report_region_correlations(decile_category, plat, plon, [180, lon_east],      CONFIG.map_lat_limit, 'eastern half', CONFIG.season_labels);
+report_region_correlations(decile_category, plat, plon, [lon_west, 180],      CONFIG.map_lat_limit, 'western half', CONFIG.season_labels);
 
 %% ========================= SST ANOMALY COMPOSITE =========================
-years_sst = CONFIG.record_start_year:(CONFIG.record_end_year-1);
-DJF_sst = compute_djf_seasonal_series(sst, stime, years_sst);
+DJF_sst = compute_djf_seasonal_series(sst, stime, years);
 
-baseline_idx = ismember(years_sst, CONFIG.baseline_years);
+baseline_idx = ismember(years, CONFIG.baseline_years);
 sst_climatology = squeeze(mean(DJF_sst(baseline_idx, :, :), 1, 'omitnan'));
 
 % Linear detrend at each grid cell across the full DJF series before
 % taking anomalies (mirrors ano.lindetrend=1 in the original script).
-DJF_sst_detrended = detrend_grid(DJF_sst, years_sst);
+DJF_sst_detrended = detrend_grid(DJF_sst, years);
 
+% Blue half of an 11-colour red-blue diverging map (only negative SSTA are shown)
 cm = flipud(brewermap(11, 'RdBu'));
-AxSST = cell(1,3);
-for i = 1:numel(CONFIG.event_years)
-    yr_idx = find(years_sst == CONFIG.event_years(i));
+blues = cm(1:6,:);
+
+AxSST = cell(1, n_events);
+for i = 1:n_events
+    yr_idx = find(years == CONFIG.event_years(i));
     anomaly = squeeze(DJF_sst_detrended(yr_idx, :, :)) - sst_climatology;
-    AxSST{i} = plot_negative_ssta_map(anomaly, slat, slon, cm(1:6,:), ...
+    AxSST{i} = plot_negative_ssta_map(anomaly, slat, slon, blues, ...
         CONFIG.map_lat_limit, CONFIG.map_lon_limit);
 end
 
@@ -104,28 +113,33 @@ Fig = figure('visible','on');
 set(Fig,'Color','White');
 set(Fig,'Position',[100 100 842 888]);
 
+% Three columns: season labels | maps (one row per season) | colour bar
 p = panel();
 p.pack('h', {0.05 0.7 0.2});
-p(1).pack(3,1);
-p(2).pack(3,1);
+p(1).pack(n_events, 1);
+p(2).pack(n_events, 1);
 p(3).pack(1);
 
-for i = 1:3
+% Left column: season labels
+for i = 1:n_events
     p(1,i,1).select();
     text(0.3, 0.5, CONFIG.season_labels{i}, 'FontSize', 20, 'FontWeight', 'bold', ...
         'HorizontalAlignment', 'Center', 'VerticalAlignment', 'Middle');
     set(gca, 'visible', 'off');
 end
 
-for i = 1:3
+% Middle column: SST and precipitation-decile maps overlaid in one panel per
+% season; individual colour bars are switched off...
+for i = 1:n_events
     p(2,i,1).select([AxSST{i}, Ax_gridded_precip{i}]);
     colorbar(AxSST{i}, 'off');
-    if i < 3
+    if i < n_events
         colorbar(Ax_gridded_precip{i}, 'off');
     end
 end
 
-p(3,1).select(colorbar(Ax_gridded_precip{3}));
+% ...and a single decile colour bar goes in the right column.
+p(3,1).select(colorbar(Ax_gridded_precip{n_events}));
 p.de.margin = 1;
 p.marginbottom = 25;
 
@@ -273,6 +287,8 @@ end
 function ax = plot_decile_map(category, lat, lon, lat_limit, lon_limit)
 % 7-class discrete decile map, built entirely with base Mapping Toolbox
 % functions (no external shapefiles required).
+
+    % One colour per category 0..6: browns (dry) -> white (average) -> greens (wet).
     colors = [80 57 20; 122 90 39; 170 150 97; 255 255 255; ...
               157 188 182; 67 104 96; 38 68 57] / 255;
 
@@ -281,9 +297,7 @@ function ax = plot_decile_map(category, lat, lon, lat_limit, lon_limit)
     pcolorm(lat, lon, category');
     colormap(ax, colors);
     caxis(ax, [0 7]);
-    load coastlines coastlat coastlon
-    plotm(coastlat, coastlon, 'Color', [0.4 0.4 0.4]);
-    setm(ax, 'MLabelLocation', [], 'PLabelLocation', []);
+    add_coastlines_without_labels(ax);
 end
 
 function ax = plot_negative_ssta_map(anomaly, lat, lon, colors, lat_limit, lon_limit)
@@ -296,11 +310,16 @@ function ax = plot_negative_ssta_map(anomaly, lat, lon, colors, lat_limit, lon_l
     pcolorm(lat, lon, plot_field');
     colormap(ax, colors);
     caxis(ax, [-1.5 0]);
+    add_coastlines_without_labels(ax);
+    cb = colorbar(ax);
+    cb.Label.String = 'Negative SSTA';
+end
+
+function add_coastlines_without_labels(ax)
+% Grey coastlines from MATLAB's built-in coastlines.mat; no meridian/parallel labels.
     load coastlines coastlat coastlon
     plotm(coastlat, coastlon, 'Color', [0.4 0.4 0.4]);
     setm(ax, 'MLabelLocation', [], 'PLabelLocation', []);
-    cb = colorbar(ax);
-    cb.Label.String = 'Negative SSTA';
 end
 
 function r = area_weighted_pattern_correlation(field1, field2, lat)
@@ -319,9 +338,11 @@ function r = area_weighted_pattern_correlation(field1, field2, lat)
     r = cov_xy / sqrt(var_x * var_y);
 end
 
-function report_region_correlations(category, lat, lon, lon_limit, lat_limit, region_name)
+function report_region_correlations(category, lat, lon, lon_limit, lat_limit, region_name, season_labels)
 % Prints pairwise pattern correlations between the three seasons,
-% restricted to a lon/lat sub-region.
+% restricted to a lon/lat sub-region. season_labels names the seasons in
+% the printout.
+
     lat_mask = lat >= lat_limit(1) & lat <= lat_limit(2);
     if lon_limit(1) < lon_limit(2)
         lon_mask = lon >= lon_limit(1) & lon <= lon_limit(2);
@@ -334,7 +355,7 @@ function report_region_correlations(category, lat, lon, lon_limit, lat_limit, re
     r32 = area_weighted_pattern_correlation(category{3}(lat_mask,lon_mask), category{2}(lat_mask,lon_mask), lat(lat_mask));
 
     fprintf('--- Pattern correlations (%s) ---\n', region_name);
-    fprintf('  2020/21 vs 2021/22: %.3f\n', r12);
-    fprintf('  2020/21 vs 2022/23: %.3f\n', r13);
-    fprintf('  2022/23 vs 2021/22: %.3f\n', r32);
+    fprintf('  %s vs %s: %.3f\n', season_labels{1}, season_labels{2}, r12);
+    fprintf('  %s vs %s: %.3f\n', season_labels{1}, season_labels{3}, r13);
+    fprintf('  %s vs %s: %.3f\n', season_labels{3}, season_labels{2}, r32);
 end
