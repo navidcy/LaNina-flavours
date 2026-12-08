@@ -96,11 +96,15 @@ olr_anom_monthly = compute_monthly_anomalies(olr, otime, CONFIG.lindetrend);
 cm = flipud(brewermap(21, 'RdBu'));   % replaces private MyColormap_SSTA.mat
 
 %% ======================== COMPOSITES, ALL SEASONS =========================
+% For every season (row) and event type (column) draw two overlaid map axes:
+% the SST composite (shading + significance dots) and the OLR composite
+% (contours). They are placed into the panel layout further down.
 nSeasons = size(CONFIG.seasons, 1);
 event_year_lists = {CONFIG.CP_event_years, CONFIG.EP_event_years};
+nTypes = numel(event_year_lists);   % CP, EP
 
-Ax_var     = cell(2, nSeasons);
-Ax_var_OLR = cell(2, nSeasons);
+Ax_var     = cell(nTypes, nSeasons);   % SST axes
+Ax_var_OLR = cell(nTypes, nSeasons);   % OLR axes
 
 for s = 1:nSeasons
     season_name  = CONFIG.seasons{s,1};
@@ -110,12 +114,12 @@ for s = 1:nSeasons
     [sst_seas, season_years] = compute_seasonal_series(sst_anom_monthly, stime, start_month, window_len);
     [olr_seas, ~]            = compute_seasonal_series(olr_anom_monthly, otime, start_month, window_len);
 
-    for e = 1:2
+    for e = 1:nTypes
         event_years = event_year_lists{e};
 
         [sst_composite, sst_sig] = composite_with_significance( ...
             sst_seas, season_years, event_years, CONFIG.nboot, CONFIG.siglevel);
-        [olr_composite, ~] = composite_with_significance( ...
+        [olr_composite, ~] = composite_with_significance( ...   % OLR significance not shown
             olr_seas, season_years, event_years, CONFIG.nboot, CONFIG.siglevel);
 
         Ax_var{e,s} = plot_sst_composite_map(sst_composite, sst_sig, slat, slon, cm, ...
@@ -132,21 +136,28 @@ Fig = figure('visible','on');
 set(Fig,'Color','White');
 set(Fig,'Position',[734 9 982 968]);
 
+% Layout:
+%   p(1)     : thin top strip with the column titles (CP / EP)
+%   p(2,1)   : season labels, one per row (4 rows)
+%   p(2,2)   : the nSeasons x nTypes grid of maps
+%   p(2,3,2) : the shared SST colour bar
 p = panel();
 p.pack('v', {0.005 0.995});
 p(1).pack('h', {0.05 0.45 0.45 0.01});
 p(2).pack('h', {0.05 0.9 0.01});
 p(2,1).pack('v', {0.25 0.25 0.25 0.25});
-p(2,2).pack(nSeasons, 2);
+p(2,2).pack(nSeasons, nTypes);
 p(2,3).pack('v', {0.1 0.8 0.1});
 
-for e = 1:2
+% Column titles
+for e = 1:nTypes
     p(1, e+1).select();
     text(0.5, 0.5, CONFIG.event_labels{e}, 'FontSize', 20, 'FontWeight', 'bold', ...
         'HorizontalAlignment', 'Center', 'VerticalAlignment', 'Middle');
     set(gca, 'visible', 'off');
 end
 
+% Row (season) labels
 for s = 1:nSeasons
     p(2,1,s).select();
     text(0.5, 0.5, CONFIG.seasons{s,1}, 'FontSize', 20, 'FontWeight', 'bold', ...
@@ -154,8 +165,10 @@ for s = 1:nSeasons
     set(gca, 'visible', 'off');
 end
 
+% Move each SST + OLR axes pair into its grid cell, dropping the per-panel
+% titles and colour bars (one shared colour bar is added below).
 for s = 1:nSeasons
-    for e = 1:2
+    for e = 1:nTypes
         p(2,2,s,e).select([Ax_var{e,s}, Ax_var_OLR{e,s}]);
         Ax_var{e,s}.Title.String = [];
         ch = findall(Fig, 'tag', 'Colorbar'); delete(ch);
@@ -168,7 +181,8 @@ p.marginbottom = 14; p.margintop = 2;
 p.de.margin = 7;
 p(2,3).marginleft = 21;
 
-p(2,3,2).select(colorbar(Ax_var{2, nSeasons}, 'location', 'East'));
+% Shared SST colour bar, taken from the last panel
+p(2,3,2).select(colorbar(Ax_var{nTypes, nSeasons}, 'location', 'East'));
 ch = findall(Fig, 'tag', 'Colorbar');
 ylabel(ch, 'SSTA (^{\circ}C)');
 
@@ -235,6 +249,7 @@ function [data, lat, lon] = crop_to_region(data, lat, lon, lonlim, latlim)
 end
 
 function [data, time_datenum] = crop_to_years(data, time_datenum, year_start, year_end)
+% Keeps the time steps whose calendar year is within [year_start, year_end].
     dv = datevec(time_datenum);
     mask = dv(:,1) >= year_start & dv(:,1) <= year_end;
     data = data(:, :, mask);
@@ -302,12 +317,14 @@ function [composite, sig_mask] = composite_with_significance(seasonal_series, se
 % Composite mean over `event_years`, tested against a Monte Carlo null
 % distribution built from random same-size samples of all available
 % seasons (two-tailed test at each grid cell).
+    % Event seasons, keeping only those with no missing values anywhere
     event_idx = find(ismember(season_years, event_years));
-    event_idx = event_idx(~isnan(squeeze(seasonal_series(event_idx,1,1))) | true); %#ok<NASGU>
     valid_event_idx = event_idx(all(all(~isnan(seasonal_series(event_idx,:,:)),2),3));
 
     composite = squeeze(mean(seasonal_series(valid_event_idx,:,:), 1, 'omitnan'));
 
+    % Null distribution: composites of n_event seasons drawn at random (with
+    % replacement) from all complete seasons
     all_idx = find(~isnan(squeeze(seasonal_series(:,1,1))));
     n_event = numel(valid_event_idx);
     [~, nlat, nlon] = size(seasonal_series);
@@ -318,6 +335,7 @@ function [composite, sig_mask] = composite_with_significance(seasonal_series, se
         boot_means(b,:,:) = mean(seasonal_series(samp,:,:), 1, 'omitnan');
     end
 
+    % Two-tailed p-value: fraction of random composites at least as large in magnitude
     pval = NaN(nlat, nlon);
     for ii = 1:nlat
         for jj = 1:nlon
@@ -328,6 +346,8 @@ function [composite, sig_mask] = composite_with_significance(seasonal_series, se
 end
 
 function ax = plot_sst_composite_map(field, sig_mask, lat, lon, colors, lat_limit, lon_limit, caxis_lim)
+% Shaded SST composite on a new map axes, with coastlines, yellow dots where
+% sig_mask is true, and a colour bar.
     ax = axes;
     worldmap(lat_limit, lon_limit);
     pcolorm(lat, lon, field');
@@ -345,6 +365,7 @@ function ax = plot_sst_composite_map(field, sig_mask, lat, lon, colors, lat_limi
 end
 
 function ax = plot_olr_contour_map(field, lat, lon, lat_limit, lon_limit, levels)
+% OLR composite contours on a new, transparent map axes (to overlay the SST map).
     ax = axes;
     worldmap(lat_limit, lon_limit);
     axis(ax, 'off');
