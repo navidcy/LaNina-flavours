@@ -27,3 +27,5 @@ The analyses and notebooks reproduce the figures included in the manuscript:
   * Seasonal composites of mean sea-level pressure
   * Seasonal evolution of rainfall anomaly composites
   * Seasonal climatology of chlorophyll-a concentration
+
+  The input data (20CRv3 monthly fields, ESA CCI chlorophyll-a and HadISST) can be downloaded with `Figure_5_6_7/download_data.sh`; on NCI's Gadi, submit `Figure_5_6_7/download_data.pbs` to the `copyq` queue.

@@ -1,0 +1,18 @@
+#!/bin/bash
+# Run download_data.sh on Gadi's copyq (the only queue with internet access).
+#
+#   qsub -v DATA_DIR=/path/to/dir,OCCCI_FTP_USER=...,OCCCI_FTP_PASSWORD=... download_data.pbs
+#
+# (OCCCI_FTP_USER and OCCCI_FTP_PASSWORD: see the chlorophyll section of download_data.sh)
+#
+#PBS -P v46
+#PBS -q copyq
+#PBS -l walltime=06:00:00
+#PBS -l ncpus=1
+#PBS -l mem=8GB
+#PBS -l storage=gdata/v45+gdata/v46+scratch/v46
+#PBS -l wd
+
+set -euo pipefail
+module load nco
+./download_data.sh
