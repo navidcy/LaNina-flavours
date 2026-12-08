@@ -1,6 +1,5 @@
-
 % Figure 2: Equatorial Pacific SST anomaly structure during CP and EP La Niña
-% events as well as their difference 
+% events as well as their difference
 %
 % This script generates Figure 2 from:
 % "Characteristics and impacts of La Niña diversity on Pacific
@@ -8,749 +7,342 @@
 %
 % The figure shows zonal SST anomaly (SSTa) profiles averaged over
 % 10°S–10°N for:
-%   - Central Pacific (CP) La Niña events
-%   - Eastern Pacific (EP) La Niña events
-%   - CP minus EP differences
+%   - Central Pacific (CP) La Niña events   (left column)
+%   - Eastern Pacific (EP) La Niña events   (middle column)
+%   - CP minus EP differences               (right column)
 %
-% SSTa profiles are calculated for:
+% SSTa profiles are calculated for (rows):
 %   - SON
 %   - DJF
 %   - MAM(+1)
 %
 % Three observational SST datasets are used:
-%   - HadISST
-%   - ERSST
-%   - COBE
+%   - HadISST (blue)
+%   - ERSST   (red)
+%   - COBE    (yellow)
 %
 % Shading indicates the event-to-event range across individual
-% La Niña composites.
+% La Niña events.
+%
+% -------------------------------------------------------------------------
+% INPUT FILES (MATLAB .mat, in the working directory)
+%   - ERSST_1854_2023.mat   : lat, lon, sst  (monthly, from Jan 1854)
+%   - COBE_1891_2023.mat    : lat, lon, sst  (monthly, Jan 1891 - Jun 2023)
+%   - HadISST_1870_2023.mat : SST_resized    ([360 x 180 x 12 months x years], from 1870)
+%
+% EXTERNAL FUNCTIONS
+%   - recenter, detrend3     (Climate Data Toolbox for MATLAB)
+%   - plot_ts_patch, hline, rgb
+%   - nanmean                (Statistics and Machine Learning Toolbox)
+% -------------------------------------------------------------------------
 
 
-%% Calculate ENSO SST composites for different types of La Nina events 
+%% ============================ SETTINGS ===================================
 
-% create input for Figure  
-% read in three SST datasets: HadISST, ERSST, COBE
+years      = (1900:2023)';   % years used for the composites
+base_years = 1981:2010;      % climatology base period
 
-
-% regrid data on common grid 
-
-% 1) ERSST
-load ERSST_1854_2023.mat;
-
-
-% first recenter ERSST 
-[Lat,Lon] = meshgrid(lat,lon);
-[lat_new,lon_new,sst_recentered] = recenter(Lat,Lon,sst);
-
-
-% regrid to match HadISST coordinates 
-lon1 = [-179.5:1:179.5]';
-lat1 = flipud([-89.5:1:89.5]');
-[Lat1,Lon1] = meshgrid(lat1,lon1);
-
-
-% interpolate the first two dimensions (lon and lat) and leave third
-% dimension the same (time)
-n = length(sst_recentered);
-
-% the default is linear interpolation
-XSST  = zeros(360,180,n);
-
-for i = 1:n
-    
-   XSST(:,:,i) = interp2(lat_new, lon_new,sst_recentered(:,:,i),Lat1,Lon1); 
-    
-end
-
-ERSST = XSST;
-
-ERSST_resized = reshape(ERSST(:,:,1:2040),[360,180 12 170]);
-
-
-%% 2) COBE
-
-load COBE_1891_2023.mat;
-
-[Lat,Lon] = meshgrid(lat,lon);
-[lat_new,lon_new,sst_recentered] = recenter(Lat,Lon,sst);
-
-
-% regrid to match HadISST coordinates 
-lon1 = [-179.5:1:179.5]';
-lat1 = flipud([-89.5:1:89.5]');
-[Lat1,Lon1] = meshgrid(lat1,lon1);
-
-% interpolate the first two dimensions (lon and lat) and leave third
-% dimension the same (time)
-n = length(sst_recentered);
-
-% the default is linear interpolation
-XSST  = zeros(360,180,n);
-
-for i = 1:n
-    
-   XSST(:,:,i) = interp2(lat_new, lon_new,sst_recentered(:,:,i),Lat1,Lon1); 
-    
-end
-
-COBE = XSST;
-
-COBE_resized = reshape(COBE(:,:,1:1584),[360 180 12 132]);
-COBE_resized(:,:,:,133)=NaN;
-COBE_resized(:,:,1:6,133) = COBE(:,:,1585:1590);
-
-
-%% 3) HadISST
-
- load HadISST_1870_2023.mat;
-
- HadISST = sst;
- HadISST_resized = SST_resized;
-
- %% shorten all datasets to post 1900
- % set time period for composites here: 1900 to 2023
-
- HadISST_res=HadISST_resized(:,:,:,31:154); 
-
- ERSST_res=ERSST_resized(:,:,:,47:170);
-
- COBE_res=COBE_resized(:,:,:,10:133);
-
- clear HadISST_resized ERSST_resized COBE_resized
- 
-
-
-%%
-% Get La Nina years 
-
-t1 = datetime(1900,1,15,0,0,0);
-t2 = datetime(2023,3,15,0,0,0);
-yearly_T = (t1:calendarDuration(1,0,0,0,0,0):t2)';
-    
-% set base period: 1981-2010
-base_period = datetime(1981,1,15,0,0,0):calendarDuration(1,0,0,0,0,0):datetime(2010,12,15,0,0,0);
-% find index of base period in the specific timeseries automatically using
-% its index
-idx = ismember(yearly_T,base_period);
-base_idx= find(idx==1);
-
-% La Nina years from Mandy --> mixed is when 3 datasets are inconsistent regarding
-% CP/EP, e.g. 2 out of 3 datasets say CP, then we classify as mixed 
+% La Niña years, labelled by the year of Jan/Feb (e.g. 2021 = DJF 2020/21).
+% Mixed events (the three datasets disagree on CP vs EP, e.g. 2 of 3 say CP:
+% 1909 1911 1917 1918 1923 1950 1996) are not used in this figure.
 yr_CP = [1904;1910;1925;1934;1939;1943;1951;1955;1956;1965;1971;1972;1974;1975;1976;1985;1989;1999;2000;2001;2008;2011;2012;2021;2023];
-yr_EP= [1907;1963;1968;2018;2022];
-yr_Mixed= [1909;1911;1917;1918;1923;1950;1996];
+yr_EP = [1907;1963;1968;2018;2022];
+
+dataset_names = {'HadISST', 'ERSST', 'COBE'};
+n_datasets = numel(dataset_names);
+
+% Equatorial Pacific band on the 1-degree HadISST grid
+% (longitude index 1 = 179.5°W; latitude index 1 = 89.5°N)
+slice_lon = [301:360, 1:90];   % 120°E -> dateline -> 90°W  (150 points)
+slice_lat = 80:101;            % ~10°N to 10°S
 
 
+%% ===================== LOAD AND REGRID SST DATASETS ======================
+% All datasets end up as [360 lon x 180 lat x 12 months x years] on the
+% HadISST grid, covering 1900-2023.
 
-%% calculate SST anomalies as seasonal averages 
+% 1) ERSST: regrid, then keep the first 170 complete years (1854-2023)
+ersst = load('ERSST_1854_2023.mat', 'lat', 'lon', 'sst');
+ERSST_monthly = regrid_to_hadisst(ersst.lat, ersst.lon, ersst.sst);
+ERSST_resized = reshape(ERSST_monthly(:,:,1:2040), [360 180 12 170]);   % 1854-2023
+clear ersst ERSST_monthly
 
-% loop through all three datasets
+% 2) COBE: regrid; 132 complete years (1891-2022) plus Jan-Jun 2023
+cobe = load('COBE_1891_2023.mat', 'lat', 'lon', 'sst');
+COBE_monthly = regrid_to_hadisst(cobe.lat, cobe.lon, cobe.sst);
+COBE_resized = reshape(COBE_monthly(:,:,1:1584), [360 180 12 132]);     % 1891-2022
+COBE_resized(:,:,:,133) = NaN;                                          % 2023 ...
+COBE_resized(:,:,1:6,133) = COBE_monthly(:,:,1585:1590);                % ... Jan-Jun only
+clear cobe COBE_monthly
 
-for i = 1:3 
+% 3) HadISST: already on the target grid
+hadisst = load('HadISST_1870_2023.mat', 'SST_resized');
+HadISST_resized = hadisst.SST_resized;                                  % 1870-2023
+clear hadisst
+
+% Keep 1900-2023
+sst_by_dataset = { ...
+    HadISST_resized(:,:,:,31:154), ...   % 1870 + 30 = 1900
+    ERSST_resized(:,:,:,47:170), ...     % 1854 + 46 = 1900
+    COBE_resized(:,:,:,10:133)};         % 1891 +  9 = 1900
+clear HadISST_resized ERSST_resized COBE_resized
 
 
+%% =============== SEASONAL ANOMALIES AND EVENT COMPOSITES =================
 
-    if i==1
-        dataset='HadISST'
-        SST =HadISST_res;
-    elseif i==2
-        dataset='ERSST'
-        SST =ERSST_res;
-    else
-        i==3
-        dataset='COBE'
-        SST = COBE_res;
-    end 
+base_idx = find(ismember(years, base_years));
+[~, CP_idx] = ismember(yr_CP, years);
+[~, EP_idx] = ismember(yr_EP, years);
 
-
-length_years = size(SST,4);
-
-% Seasons: MAM to JJA the next year
-SST_Year = SST(:,:,3:12,:);
-SST_Year(:,:,:,2:length_years) = SST_Year(:,:,:,1:length_years-1);
-SST_Year(:,:,:,1) = NaN;
-SST_Year(:,:,11:18,:)= SST(:,:,1:8,:);
-
-% take seasonal averages
-
-    SST_Seasons = squeeze(nanmean(SST_Year(:,:,1:3,:),3)); % MAM
-    SST_Seasons(:,:,:,2)=squeeze(nanmean(SST_Year(:,:,4:6,:),3)); % JJA
-    SST_Seasons(:,:,:,3)=squeeze(nanmean(SST_Year(:,:,7:9,:),3)); % SON
-    SST_Seasons(:,:,:,4)=squeeze(nanmean(SST_Year(:,:,10:12,:),3)); % DJF
-    SST_Seasons(:,:,:,5)=squeeze(nanmean(SST_Year(:,:,13:15,:),3)); % MAM+
-    SST_Seasons(:,:,:,6)=squeeze(nanmean(SST_Year(:,:,16:18,:),3)); % JJA+
-
- % calculate climatology 
-
-SST_Seasons_clim = squeeze(nanmean(SST_Seasons(:,:,base_idx,:),3));
-
-i = [];
-
-for s=1:size(SST_Seasons,4)
-i = 1:1:length(yearly_T);
-SST_Seasons_anomaly(:,:,i,s) = SST_Seasons(:,:,i,s) - SST_Seasons_clim(:,:,s); 
-end 
-
-i = [];   
-
-% detrend SST anomalies before generating composites
-for s = 1:size(SST_Seasons,4)
-input_SST(:,:,:,s) = detrend3(SST_Seasons_anomaly(:,:,:,s),'omitnan');
+% composites{d, 1} / composites{d, 2}: CP / EP events for dataset d,
+% each [360 x 180 x n_events x 6 seasons]
+composites = cell(n_datasets, 2);
+for d = 1:n_datasets
+    anomalies = seasonal_detrended_anomalies(sst_by_dataset{d}, base_idx);
+    composites{d, 1} = anomalies(:,:,CP_idx,:);
+    composites{d, 2} = anomalies(:,:,EP_idx,:);
 end
+clear anomalies
 
 
-tstart = datenum(yearly_T(1));
-tend = datenum(yearly_T(end));
+%% ================= EQUATORIAL PROFILES FOR EACH PANEL ====================
+% Seasons in the anomaly arrays: 1 MAM, 2 JJA, 3 SON, 4 DJF, 5 MAM+, 6 JJA+.
+% The figure rows are SON, DJF and MAM+.
+season_idx    = [3 4 5];
+season_labels = {'SON', 'DJF', 'MAM+'};
+n_rows = numel(season_idx);
 
+% profiles{row}:       [150 lon x 9]; column = dataset + 3*(type-1),
+%                      type 1 = CP, 2 = EP, 3 = CP - EP
+% event_profiles{row}: {1 x 6} (CP and EP columns only); each
+%                      [150 lon x n_events], one profile per event
+profiles       = cell(1, n_rows);
+event_profiles = cell(1, n_rows);
 
+for row = 1:n_rows
+    season = season_idx(row);
+    SSTa_slice     = zeros(length(slice_lon), length(slice_lat), 9);
+    SSTa_slice_all = cell(1, 9);
 
-T = yearly_T.Year;
+    for d = 1:n_datasets
+        CP_mean = squeeze(nanmean(composites{d, 1}, 3));
+        EP_mean = squeeze(nanmean(composites{d, 2}, 3));
 
-% this finds each year with an ENSO event and saves the index 
-Nina_CP_idx_yr = zeros(1,length(yr_CP));
-for i = 1:length(yr_CP)
-Nina_CP_idx_yr (1,i) = find(T==yr_CP(i));
-end
+        % CP and EP composites, and the individual events
+        for type = 1:2
+            col = d + 3*(type-1);
+            event_mean = squeeze(nanmean(composites{d, type}, 3));
+            SSTa_slice(:,:,col) = event_mean(slice_lon, slice_lat, season);
+            SSTa_slice_all{col} = squeeze(nanmean(composites{d, type}(slice_lon, slice_lat, :, season), 2));
+        end
 
-Nina_EP_idx_yr = zeros(1,length(yr_EP));
-for i = 1:length(yr_EP)
-Nina_EP_idx_yr (1,i) = find(T==yr_EP(i));
-end
-
-
-Nina_Mixed_idx_yr = zeros(1,length(yr_Mixed));
-for i = 1:length(yr_Mixed)
-Nina_Mixed_idx_yr (1,i) = find(T==yr_Mixed(i));
-end
-
-% Create composites
-
-i = 1:1:length(Nina_CP_idx_yr);
-Nina_composite_CP = input_SST(:,:,Nina_CP_idx_yr(i),:);
-
-i = 1:1:length(Nina_EP_idx_yr);
-Nina_composite_EP = input_SST(:,:,Nina_EP_idx_yr(i),:);
-
-i = 1:1:length(Nina_Mixed_idx_yr);
-Nina_composite_Mixed = input_SST(:,:,Nina_Mixed_idx_yr(i),:);
-
-
-%set input data 
-
-if strcmp("HadISST",dataset)
-
-    Nina_composite_CP_HadISST=Nina_composite_CP; 
-    Nina_composite_EP_HadISST=Nina_composite_EP; 
-    Nina_composite_Mixed_HadISST=Nina_composite_Mixed;
-    % combine all along third dimension to get all La Ninas in one matrix
-    Nina_composite_All_HadISST=cat(3,Nina_composite_CP_HadISST,Nina_composite_EP_HadISST,Nina_composite_Mixed_HadISST); 
-elseif strcmp("ERSST",dataset)
-    Nina_composite_CP_ERSST=Nina_composite_CP; 
-    Nina_composite_EP_ERSST=Nina_composite_EP; 
-    Nina_composite_Mixed_ERSST=Nina_composite_Mixed;
-    % combine all along third dimension to get all La Ninas in one matrix
-    Nina_composite_All_ERSST=cat(3,Nina_composite_CP_ERSST,Nina_composite_EP_ERSST,Nina_composite_Mixed_ERSST);
-else
-    strcmp("COBE",dataset)
-    Nina_composite_CP_COBE=Nina_composite_CP; 
-    Nina_composite_EP_COBE=Nina_composite_EP; 
-    Nina_composite_Mixed_COBE=Nina_composite_Mixed;
-    % combine all along third dimension to get all La Ninas in one matrix
-    Nina_composite_All_COBE=cat(3,Nina_composite_CP_COBE,Nina_composite_EP_COBE,Nina_composite_Mixed_COBE);
-
-end 
-
-
-end 
-  
-
-
-
-%% Prepare figure 
-
-
-% get zonal and meridional region 
-slice_lon_1=1:90; %(Dateline to 90 degrees west (eastern Pacific)
-slice_lon_2= 301:360; %120 E to the dateline
-slice_lon=[slice_lon_2 slice_lon_1];
-slice_lat=80:101; % 10 degrees North and South
-
-slice = 'zonal'
-
-
-% 1) generate input data for each season and save - SON DJF and MAM+1
-% needed 
-
-for season = 3:5 % these are the indices for SON, DJF and MAM %3=SON 4=DJF 5=MAM
-
-
-SSTa_slice=zeros(length(slice_lon),length(slice_lat),9);
-SSTa_slice_all=cell(1,9);
-
-
-for i=1:9
-    
-  
-    
-        if i==1 
-        phase = 'La Nina';
-        type  = 'CP';
-        ENSO_Index=1;
-        Dataset = 1;
-        input_plot_all = Nina_composite_CP_HadISST;  
-
-        elseif i==2
-        phase = 'La Nina';
-        type  = 'CP';
-        ENSO_Index=1;
-        Dataset = 2;
-        input_plot_all = Nina_composite_CP_ERSST;
-
-        elseif i==3
-        phase = 'La Nina';
-        type  = 'CP';
-        ENSO_Index=1;
-        Dataset = 3;
-        input_plot_all = Nina_composite_CP_COBE;
-       
-        
-        elseif i==4 
-        phase = 'La Nina';
-        type  = 'EP';
-        ENSO_Index=2 ;
-        Dataset = 1;
-        input_plot_all = Nina_composite_EP_HadISST;  
-
-        
-        elseif i==5 
-        phase = 'La Nina';
-        type  = 'EP';
-        ENSO_Index=2 ;
-        Dataset = 2;
-        input_plot_all = Nina_composite_EP_ERSST;
-
-        
-        elseif i==6 
-        phase = 'La Nina';
-        type  = 'EP';
-        ENSO_Index=2 ;
-        Dataset = 3;
-        input_plot_all = Nina_composite_EP_COBE;
-
-        
-        elseif i==7 
-        phase = 'La Nina';
-        type = 'Mixed';
-        ENSO_Index=3;
-        Dataset = 1;
-        input_plot_1 = squeeze(nanmean(Nina_composite_CP_HadISST,3));
-        input_plot_2 = squeeze(nanmean(Nina_composite_EP_HadISST,3));
-        
-
-        elseif i==8 
-        phase = 'La Nina';
-        type = 'Mixed';
-        ENSO_Index=3;
-        Dataset = 2; 
-        input_plot_1 = squeeze(nanmean(Nina_composite_CP_ERSST,3));
-        input_plot_2 = squeeze(nanmean(Nina_composite_EP_ERSST,3));
-
-        else 
-        i==9 
-        phase = 'La Nina';
-        type = 'Mixed';
-        ENSO_Index=3;
-        Dataset = 3; 
-        input_plot_1 = squeeze(nanmean(Nina_composite_CP_COBE,3));
-        input_plot_2 = squeeze(nanmean(Nina_composite_EP_COBE,3));
-
-
-        
-        end 
-    
- 
-input_plot = []
-
-if i<=6
-% average for composite
-input_plot = squeeze(nanmean(input_plot_all,3));
-SSTa_slice(:,:,i) = input_plot(slice_lon,slice_lat,season);
-
-    SSTa_slice_all{i} = squeeze(nanmean(input_plot_all(slice_lon,slice_lat,:,season),2));
-else
-    i>=7;
-input_plot= input_plot_1 - input_plot_2; 
-SSTa_slice(:,:,i) = input_plot(slice_lon,slice_lat,season);
-
-end 
-
-
-
-end 
-
-
-   SSTa_slice = squeeze(nanmean(SSTa_slice,2));
-
-   if season == 3
-        SSTa_slice_SON = SSTa_slice;
-        SSTa_slice_all_SON = SSTa_slice_all;
-
-    elseif season == 4
-        SSTa_slice_DJF = SSTa_slice;
-        SSTa_slice_all_DJF = SSTa_slice_all;
-    
-    elseif season == 5
-        SSTa_slice_MAM = SSTa_slice;
-        SSTa_slice_all_MAM = SSTa_slice_all;
+        % CP minus EP
+        CP_minus_EP = CP_mean - EP_mean;
+        SSTa_slice(:,:,d+6) = CP_minus_EP(slice_lon, slice_lat, season);
     end
 
-
-    
-end 
-
-%% Plot   
-    
-
-figure('pos',[10 10 1200 600])
-
-input_lat=glat(slice_lat);
-input_lon=glon(slice_lon);
-
-plot_coords = input_lon;
-
-
-xlabelstr='Longitude (^{\circ})';
-xticklabelstr = {'120^{\circ} E','150^{\circ} E','180^{\circ} E','150^{\circ} W','120^{\circ} W','90^{\circ} W'};
-
-
-for plot_num = 1:9 % 9 groups in total
-
-if plot_num == 1 || plot_num ==2 || plot_num == 3 
-    phase = 'La Nina';
-    type  = 'CP';
-elseif plot_num == 4 || plot_num == 5 || plot_num == 6
-    phase = 'La Nina';
-    type  = 'EP';
-else
-    plot_num == 7 || plot_num == 8 || plot_num == 9
-    phase = 'La Nina';
-    type  = 'Mixed';
-end
-    
-  
-
-for Datasets = 1:3
-
-    
-if strcmp('La Nina',phase) && strcmp('CP',type)
-    event_index = Datasets;
-elseif strcmp('La Nina',phase) && strcmp('EP',type)
-     event_index = Datasets+3;
-else
-    strcmp('La Nina',phase) && strcmp('Mixed',type)
-    event_index = Datasets+6;
-end 
-    
-
-
-hold on 
-
-SSTa_slice_all = [];
-SSTa_slice = [];
-
-
-% get the right seasons:
-if plot_num == 1 || plot_num == 4 
-    SSTa_slice_all = SSTa_slice_all_SON; 
-    SSTa_slice = SSTa_slice_SON;
-    
-elseif plot_num == 2 || plot_num == 5 
-    SSTa_slice_all = SSTa_slice_all_DJF; 
-    SSTa_slice = SSTa_slice_DJF;
-elseif plot_num == 3 || plot_num == 6 
-    SSTa_slice_all = SSTa_slice_all_MAM; 
-    SSTa_slice = SSTa_slice_MAM;
-elseif plot_num == 7
-    SSTa_slice = SSTa_slice_SON;
-elseif plot_num ==8
-    SSTa_slice = SSTa_slice_DJF;
-else
-    plot_num=9;
-    SSTa_slice = SSTa_slice_MAM;
-
-end 
-
-
-if plot_num<=6
-All_ENSO = SSTa_slice_all{event_index};
-else
-
-end 
-
-
-if plot_num ==1 
-    a_1=subplot(3,3,plot_num);
-elseif plot_num ==2
-    a_2 = subplot(3,3,plot_num);
-elseif plot_num ==3
-    a_3 = subplot(3,3,plot_num) ;
-    
-elseif plot_num ==4
-    c_1 = subplot(3,3,plot_num);
-elseif plot_num ==5
-    c_2 = subplot(3,3,plot_num) ;
-elseif plot_num ==6
-    c_3 = subplot(3,3,plot_num) ;
-    
-elseif plot_num ==7
-    e_1 = subplot(3,3,plot_num);
-elseif plot_num ==8
-    e_2 = subplot(3,3,plot_num) ;
-else
-    plot_num=9
-    e_3 = subplot(3,3,plot_num) ;
-
-end 
-
-
-
-
-
-if Datasets==1
-    p1=plot(SSTa_slice(:,event_index),'color','b','LineWidth',1.5);
-elseif Datasets==2
-    SSTa_slice(61,event_index)=SSTa_slice(60,event_index);
-    SSTa_slice(62,event_index)=SSTa_slice(63,event_index);
-    p2=plot(SSTa_slice(:,event_index),'color','r','LineWidth',1.5);
-else
-    Datasets==3
-    p3=plot(SSTa_slice(:,event_index),'color','k','LineWidth',1.5);
-end 
-
-xticks([0 30 60 90 120 150])
-xticklabels([])
-
-
-
-
-if plot_num<=6
-% the below colours in the range of SSTa during individual ENSO events
-% below and above the average (as a polygon), with light pink for the SSTa
-% event range for positive IPO and light blue for negative IPO 
-bounds_positive = max(All_ENSO,[],2);
-bounds_negative = min(All_ENSO,[],2);
-
-% get rid of NaNs/replace with nearest coordinate values 
-bounds_positive(61,1) = bounds_positive(60,1);
-bounds_positive(62,1) = bounds_positive(63,1);
-
-bounds_negative(61,1) = bounds_negative(60,1);
-bounds_negative(62,1) = bounds_negative(63,1);
-
-x_1=1:150;
-x_2=flip(x_1);
-x2 = [x_1 x_2];
-
-
-if Datasets==1
-    hold on 
-    pol1=plot_ts_patch(x_1,bounds_positive,bounds_negative,rgb('light blue'));
-    pol1.FaceAlpha = 0.7;
-elseif Datasets==2
-    hold on 
-    pol2=plot_ts_patch(x_1,bounds_positive,bounds_negative,rgb('light pink'));
-    pol2.FaceAlpha = 0.6;
-else
-    Datasets=3
-    hold on 
-    pol3=plot_ts_patch(x_1,bounds_positive,bounds_negative,rgb('light yellow'));
-    pol3.FaceAlpha = 0.4;
-end 
-
-
-
-
-else
-
-end 
-
-
-
-hold on 
-hline(0,'--');
-
-
-hold on 
-
-
-end 
-
-
-
-
-
-for Datasets = 1:3
-    
-    if strcmp('La Nina',phase) && strcmp('CP',type)
-    event_index = Datasets;
-elseif strcmp('La Nina',phase) && strcmp('EP',type)
-     event_index = Datasets+3;
-else
-    strcmp('La Nina',phase) && strcmp('Mixed',type)
-    event_index = Datasets+6;
-    end 
-
-if Datasets==1
-    p1=plot(SSTa_slice(:,event_index),'color','b','LineWidth',2);
-
-elseif Datasets==2
-    SSTa_slice(61,event_index)=SSTa_slice(60,event_index);
-    SSTa_slice(62,event_index)=SSTa_slice(63,event_index);
-    p2=plot(SSTa_slice(:,event_index),'color','r','LineWidth',2);
-
-else
-    Datasets==3;
-    p3=plot(SSTa_slice(:,event_index),'color','y','LineWidth',2);
-
-
-end 
+    profiles{row}       = squeeze(nanmean(SSTa_slice, 2));   % average over latitude
+    event_profiles{row} = SSTa_slice_all;
 end
 
 
+%% ================================ PLOT ===================================
 
-% set ylim 
-if strcmp('La Nina',phase) && strcmp('Mixed',type) 
-    ylim([-1 0.5])
-         
-elseif strcmp('La Nina',phase) && strcmp('EP',type)
-    ylim([-2 1])
-    
-else 
-    strcmp('La Nina',phase) && strcmp('CP',type)
-     ylim([-2 1])
+figure('pos', [10 10 1200 600])
 
-     
-end 
+xlabelstr = 'Longitude (^{\circ})';
+column_titles = {'CP La Niña', 'EP La Niña', 'CP-EP'};
 
-if plot_num == 9
-lgd=legend([p1 p2 p3],'HadISST','ERSST','COBE','Location','southeast')
-lgd.FontSize = 12;
-lgd.Position = [0.88 0.13 0.1 0.05]
-end 
+% Line colours (thin and thick), and shading colour/transparency, per dataset
+thin_colors   = {'b', 'r', 'k'};
+thick_colors  = {'b', 'r', 'y'};
+shade_colors  = {rgb('light blue'), rgb('light pink'), rgb('light yellow')};
+shade_alphas  = [0.7 0.6 0.4];
 
+axs = gobjects(n_rows, 3);
 
+% Panels are drawn column by column (CP: SON, DJF, MAM+; then EP; then CP-EP).
+for plot_num = 1:9
+    col = ceil(plot_num / 3);          % 1 = CP, 2 = EP, 3 = CP - EP
+    row = plot_num - 3*(col - 1);      % 1 = SON, 2 = DJF, 3 = MAM+
 
-if plot_num == 1 || plot_num == 2 || plot_num == 3 
-    ylabel('^{\circ}C','FontSize',12)
-elseif plot_num == 7
+    % ERSST (dataset 2) has no data at the dateline; fill the gap
+    SSTa_slice = profiles{row};
+    ersst_col = 2 + 3*(col-1);
+    SSTa_slice(:, ersst_col) = fill_dateline_gap(SSTa_slice(:, ersst_col));
 
-else
+    % The first line is drawn before `hold on` so that the axes get MATLAB's
+    % default styling for a fresh plot.
+    axs(row, col) = subplot(3, 3, plot_num);
 
-end 
+    % Thin lines, event-range shading and the zero line
+    for d = 1:n_datasets
+        event_index = d + 3*(col-1);
+        plot(SSTa_slice(:, event_index), 'color', thin_colors{d}, 'LineWidth', 1.5);
 
+        xticks([0 30 60 90 120 150])
+        xticklabels([])
 
+        if col <= 2
+            % Range across individual events (max to min at each longitude)
+            All_ENSO = event_profiles{row}{event_index};
+            bounds_positive = fill_dateline_gap(max(All_ENSO, [], 2));
+            bounds_negative = fill_dateline_gap(min(All_ENSO, [], 2));
 
+            hold on
+            pol = plot_ts_patch(1:150, bounds_positive, bounds_negative, shade_colors{d});
+            pol.FaceAlpha = shade_alphas(d);
+        end
 
-if plot_num == 1
-    title('CP La Niña','FontSize',14,'FontWeight','bold')
-elseif plot_num == 4
-    title('EP La Niña','FontSize',14,'FontWeight','bold')
-elseif plot_num == 7
-    title('CP-EP','FontSize',14,'FontWeight','bold')
-else
+        hold on
+        hline(0, '--');
+        hold on
+    end
 
-end 
+    % Thick lines on top (these are the ones in the legend)
+    line_handles = gobjects(1, n_datasets);
+    for d = 1:n_datasets
+        event_index = d + 3*(col-1);
+        line_handles(d) = plot(SSTa_slice(:, event_index), 'color', thick_colors{d}, 'LineWidth', 2);
+    end
 
+    if col == 3
+        ylim([-1 0.5])
+    else
+        ylim([-2 1])
+    end
 
-% get rid of longitude labels as they are shown in the below plot
-xticklabels([])
+    if plot_num == 9
+        lgd = legend(line_handles, dataset_names{:}, 'Location', 'southeast');
+        lgd.FontSize = 12;
+        lgd.Position = [0.88 0.13 0.1 0.05];
+    end
 
+    % Axis labels and titles: y label on the left column, titles on the top
+    % row, x label under the middle column
+    if col == 1
+        ylabel('^{\circ}C', 'FontSize', 12)
+    else
+        yticklabels([])
+    end
 
-if plot_num == 6 
-    xlabel(xlabelstr,'FontSize',14)
-end 
+    if row == 1
+        title(column_titles{col}, 'FontSize', 14, 'FontWeight', 'bold')
+    end
 
+    if plot_num == 6
+        xlabel(xlabelstr, 'FontSize', 14)
+    end
 
-
-if plot_num == 4 || plot_num == 5 || plot_num == 6
-    yticklabels([])
-elseif plot_num == 7 || plot_num == 8 || plot_num == 9
-    yticklabels([])
-else
-
-end 
-
-if plot_num == 1 || plot_num == 2 || plot_num == 3|| plot_num == 4 || plot_num == 5|| plot_num == 6 
+    % Longitude labels only on the bottom row (the last label is left blank
+    % on the first two columns so neighbouring panels don't collide)
     xticklabels([])
+    if plot_num == 3 || plot_num == 6
+        xticklabels({'120^{\circ} E','150^{\circ} E','180^{\circ} E','150^{\circ} W','120^{\circ} W','             '})
+    elseif plot_num == 9
+        xticklabels({'120^{\circ} E','150^{\circ} E','180^{\circ} E','150^{\circ} W','120^{\circ} W','90^{\circ} W'})
+    end
+end
 
 
-end 
+%% ========================== LAYOUT AND LABELS ============================
+
+panel_x = [0.09 0.39 0.69];   % CP, EP, CP-EP columns
+panel_y = [0.70 0.40 0.10];   % SON, DJF, MAM+ rows
+for row = 1:n_rows
+    for col = 1:3
+        set(axs(row, col), 'Position', [panel_x(col) panel_y(row) 0.28 0.25]);
+    end
+end
+
+% Season labels on the left
+season_label_y = [.86 .57 .28];
+for row = 1:n_rows
+    annotation('textarrow', [.04 season_label_y(row)], [season_label_y(row) season_label_y(row)], ...
+        'String', season_labels{row}, 'HeadStyle', 'none', 'LineStyle', 'none', ...
+        'FontSize', 16, 'FontWeight', 'bold', 'TextRotation', 90);
+end
+
+% Panel letters a-i, row by row
+panel_letters = {'a','b','c'; 'd','e','f'; 'g','h','i'};
+letter_y = [.8 .5 .2];
+for row = 1:n_rows
+    for col = 1:3
+        annotation('textbox', [panel_x(col) letter_y(row) .1 .2], 'String', panel_letters{row, col}, ...
+            'FontSize', 12, 'FontWeight', 'bold', 'EdgeColor', 'none')
+    end
+end
 
 
-if plot_num == 3 || plot_num == 6  
-xticklabels({'120^{\circ} E','150^{\circ} E','180^{\circ} E','150^{\circ} W','120^{\circ} W','             '})
-elseif plot_num == 9
-   xticklabels({'120^{\circ} E','150^{\circ} E','180^{\circ} E','150^{\circ} W','120^{\circ} W','90^{\circ} W'}) 
-end 
+%% ============================== SAVE =====================================
 
-end 
+print('Fig_2_SSTa_profiles_La_Nina_CP_EP_diff', '-r300', '-dpng')
 
 
+%% ============================================================================
+%                                LOCAL FUNCTIONS
+%% ============================================================================
 
-%% Set labels, sizes of plots etc 
+function sst_regridded = regrid_to_hadisst(lat, lon, sst)
+% Recentre a [lon x lat x time] SST field on -180..180 longitudes and
+% linearly interpolate every time step onto the 1-degree HadISST grid
+% (lon -179.5:179.5, lat 89.5:-89.5).
+    [Lat, Lon] = meshgrid(lat, lon);
+    [lat_new, lon_new, sst_recentered] = recenter(Lat, Lon, sst);
 
+    lon1 = (-179.5:1:179.5)';
+    lat1 = flipud((-89.5:1:89.5)');
+    [Lat1, Lon1] = meshgrid(lat1, lon1);
 
+    n = length(sst_recentered);   % number of time steps (the longest dimension)
+    sst_regridded = zeros(360, 180, n);
+    for i = 1:n
+        sst_regridded(:,:,i) = interp2(lat_new, lon_new, sst_recentered(:,:,i), Lat1, Lon1);
+    end
+end
 
-% SON row
-set(a_1,'Position',[0.09 0.70 0.28 0.25]); % CP, SON
-set(c_1,'Position',[0.39 0.70 0.28 0.25]); % EP, SON
-set(e_1,'Position',[0.69 0.70 0.28 0.25]); % CP-EP, SON
+function input_SST = seasonal_detrended_anomalies(SST, base_idx)
+% SST is [lon x lat x 12 months x years]. Returns detrended seasonal
+% anomalies [lon x lat x years x 6 seasons].
+%
+% Each "year" k runs from March of year k-1 to August of year k, so that a
+% La Niña labelled k has its DJF peak (Dec k-1, Jan-Feb k) in the middle.
+% Seasons: 1 MAM, 2 JJA, 3 SON, 4 DJF (all starting in year k-1),
+%          5 MAM+, 6 JJA+ (year k). The first year has no Mar-Dec and is NaN.
+    length_years = size(SST, 4);
 
-% DJF row
-set(a_2,'Position',[0.09 0.40 0.28 0.25]); % CP, DJF
-set(c_2,'Position',[0.39 0.40 0.28 0.25]); % EP, DJF
-set(e_2,'Position',[0.69 0.40 0.28 0.25]); % CP-EP, DJF
+    % Months 1-10: Mar-Dec of the previous year; months 11-18: Jan-Aug of this year
+    SST_Year = SST(:,:,3:12,:);
+    SST_Year(:,:,:,2:length_years) = SST_Year(:,:,:,1:length_years-1);
+    SST_Year(:,:,:,1) = NaN;
+    SST_Year(:,:,11:18,:) = SST(:,:,1:8,:);
 
-% MAM row
-set(a_3,'Position',[0.09 0.10 0.28 0.25]); % CP, MAM
-set(c_3,'Position',[0.39 0.10 0.28 0.25]); % EP, MAM
-set(e_3,'Position',[0.69 0.10 0.28 0.25]); % CP-EP, MAM
+    % Three-month seasonal means -> [lon x lat x years x 6]
+    SST_Seasons = squeeze(nanmean(SST_Year(:,:,1:3,:),3));            % MAM
+    SST_Seasons(:,:,:,2) = squeeze(nanmean(SST_Year(:,:,4:6,:),3));   % JJA
+    SST_Seasons(:,:,:,3) = squeeze(nanmean(SST_Year(:,:,7:9,:),3));   % SON
+    SST_Seasons(:,:,:,4) = squeeze(nanmean(SST_Year(:,:,10:12,:),3)); % DJF
+    SST_Seasons(:,:,:,5) = squeeze(nanmean(SST_Year(:,:,13:15,:),3)); % MAM+
+    SST_Seasons(:,:,:,6) = squeeze(nanmean(SST_Year(:,:,16:18,:),3)); % JJA+
 
+    % Anomalies relative to the base-period climatology of each season
+    SST_Seasons_clim = squeeze(nanmean(SST_Seasons(:,:,base_idx,:),3));
+    n_seasons = size(SST_Seasons, 4);
+    SST_Seasons_anomaly = zeros(size(SST_Seasons));
+    for s = 1:n_seasons
+        SST_Seasons_anomaly(:,:,:,s) = SST_Seasons(:,:,:,s) - SST_Seasons_clim(:,:,s);
+    end
 
+    % Remove the linear trend at each grid point, season by season
+    input_SST = zeros(size(SST_Seasons_anomaly));
+    for s = 1:n_seasons
+        input_SST(:,:,:,s) = detrend3(SST_Seasons_anomaly(:,:,:,s), 'omitnan');
+    end
+end
 
-
-
-% add season labels
-annotation('textarrow',[.04 .86],[.86 .86],'String','SON',...
-    'HeadStyle','none','LineStyle','none','FontSize',16,'FontWeight','bold','TextRotation',90);
-
-annotation('textarrow',[.04 .57],[.57 .57],'String','DJF',...
-    'HeadStyle','none','LineStyle','none','FontSize',16,'FontWeight','bold','TextRotation',90);
-
-annotation('textarrow',[.04 .28],[.28 .28],'String','MAM+',...
-    'HeadStyle','none','LineStyle','none','FontSize',16,'FontWeight','bold','TextRotation',90);
-
-
-% a,b,c
-annotation('textbox',[.09 .8 .1 .2],'String','a','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.39 .8 .1 .2],'String','b','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.69 .8 .1 .2],'String','c','FontSize',12,'FontWeight','bold','EdgeColor','none')
-
-annotation('textbox',[.09 .2 .1 .2],'String','g','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.39 .2 .1 .2],'String','h','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.69 .2 .1 .2],'String','i','FontSize',12,'FontWeight','bold','EdgeColor','none')
-
-
-annotation('textbox',[.09 .5 .1 .2],'String','d','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.39 .5 .1 .2],'String','e','FontSize',12,'FontWeight','bold','EdgeColor','none')
-annotation('textbox',[.69 .5 .1 .2],'String','f','FontSize',12,'FontWeight','bold','EdgeColor','none')
-
-
-
-
-
-%% Save as png 
-
-print ('Fig_2_SSTa_profiles_La_Nina_CP_EP_diff','-r300', '-dpng')
-
-
+function x = fill_dateline_gap(x)
+% Fill points 61-62 of a 150-point equatorial profile (the dateline, where
+% the regridded ERSST has no data) with their nearest neighbours.
+    x(61) = x(60);
+    x(62) = x(63);
+end
