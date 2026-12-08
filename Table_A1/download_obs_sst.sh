@@ -23,12 +23,22 @@ download() {   # download <url> <output file>
         return
     fi
     echo "Downloading $url"
-    # resume partial downloads, retry on any error, and give up on a stalled transfer
-    # (< 1 kB/s for 60 s) so that the retry can pick it up again
-    curl --fail --location --silent --show-error \
-         --retry 10 --retry-delay 15 --retry-all-errors \
-         --speed-limit 1000 --speed-time 60 \
-         --continue-at - --output "$out.part" "$url"
+    # resume partial downloads, and give up on a stalled transfer (< 1 kB/s for 60 s)
+    # so that the next attempt picks it up again
+    local attempt
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        if curl --fail --location --silent --show-error \
+                --speed-limit 1000 --speed-time 60 \
+                --continue-at - --output "$out.part" "$url"; then
+            break
+        fi
+        if [[ $attempt == 10 ]]; then
+            echo "giving up on $url" >&2
+            return 1
+        fi
+        echo "attempt $attempt failed, retrying in 15 s" >&2
+        sleep 15
+    done
     mv "$out.part" "$out"
 }
 
