@@ -1,0 +1,15 @@
+#!/bin/bash
+# Run download_obs_sst.sh on Gadi's copyq (the only queue with internet access).
+#
+#   qsub -v DATA_DIR=/path/to/dir download_obs_sst.pbs
+#
+#PBS -P v46
+#PBS -q copyq
+#PBS -l walltime=01:00:00
+#PBS -l ncpus=1
+#PBS -l mem=4GB
+#PBS -l storage=gdata/v45+gdata/v46+scratch/v46
+#PBS -l wd
+
+set -euo pipefail
+./download_obs_sst.sh
