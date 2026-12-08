@@ -17,6 +17,8 @@ The analyses and notebooks reproduce the figures included in the manuscript:
 
 - `Figure_3`: CP and EP La Niña composites of sea-surface temperature anomalies from HadISST (1900-2023)
 
+- `Table_A1`: classification of La Niña events (CP, EP, Mixed) from an EOF analysis of HadISST, ERSST and COBE SSTs, with scripts to download the data
+
 - `Figure_4`: investigations from ACCESS-OM2-01 ocean--sea ice model forced with JRA55-do atmospheric reanalysis from 1958-2023
 
   To access the ocean model output you need to [join the NCI projects](https://my.nci.org.au/mancini): `xp65`, `ik11`, and `cj50`.
