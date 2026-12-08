@@ -4,9 +4,7 @@ Study of the different flavours of La Nina and their impacts.
 
 The analyses and notebooks reproduce the figures included in the manuscript:
 
-> [Characteristics and impacts of La Niña diversity on Pacific teleconnections](https://www.navidconstantinou.com/publications/LaNina-flavours.pdf)
-
-that was submitted to _Nature Communications_ for peer review in July 2026
+> Freund, M. B., Heidemann, H., Sengupta, A., Lieber, R., and Constantinou, N. C. (2026). [Characteristics and impacts of La Niña diversity on Pacific teleconnections](https://www.navidconstantinou.com/publications/LaNina-flavours.pdf). _Climate Dynamics_ (submitted July 2026), [doi:10.21203/rs.3.rs-10585283/v1](https://doi.org/10.21203/rs.3.rs-10585283/v1).
 
 ### Team
 [Mandy Freund](https://github.com/ClimateFreund), [Hanna Heidemann](https://github.com/h-hdm), [Aditya Sengupta](https://github.com/adisen99), [Ruby Lieber](https://github.com/pancakes175), [Navid Constantinou](https://github.com/navidcy)
